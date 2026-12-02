@@ -221,6 +221,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Request RECORD_AUDIO so the live FFT audio spectrum analyzer reacts to beats immediately
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requiredPermissions.add(Manifest.permission.RECORD_AUDIO)
+        }
+
         if (requiredPermissions.isEmpty()) {
             loadSongs()
         } else {
@@ -267,11 +274,17 @@ class MainActivity : AppCompatActivity() {
         if (displayedTracks.isEmpty()) return
 
         val mediaItems = displayedTracks.map { track ->
+            val extras = Bundle().apply {
+                putString("FILE_PATH", track.filePath)
+                putString("CONTENT_URI", track.contentUri.toString())
+                putString("ALBUM_ART_URI", track.albumArtUri.toString())
+            }
             val metadata = MediaMetadata.Builder()
                 .setTitle(track.title)
                 .setArtist(track.artist)
                 .setAlbumTitle(track.album)
                 .setArtworkUri(track.albumArtUri)
+                .setExtras(extras)
                 .build()
             MediaItem.Builder()
                 .setMediaId(track.id.toString())

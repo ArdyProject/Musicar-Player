@@ -2,6 +2,7 @@ package com.musicar.player.service
 
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -22,6 +23,14 @@ class MusicPlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
 
+        PlaybackSessionHolder.audioSessionId = player.audioSessionId
+
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                PlaybackSessionHolder.audioSessionId = audioSessionId
+            }
+        })
+
         mediaSession = MediaSession.Builder(this, player).build()
     }
 
@@ -35,6 +44,7 @@ class MusicPlaybackService : MediaSessionService() {
             release()
             mediaSession = null
         }
+        PlaybackSessionHolder.audioSessionId = 0
         super.onDestroy()
     }
 }

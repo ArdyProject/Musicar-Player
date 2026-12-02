@@ -11,7 +11,8 @@ data class AudioTrack(
     val durationMs: Long,
     val contentUri: Uri,
     val albumArtUri: Uri,
-    val folderName: String
+    val folderName: String,
+    val filePath: String = ""
 ) {
     fun formattedDuration(): String {
         val totalSeconds = (durationMs / 1000).coerceAtLeast(0)

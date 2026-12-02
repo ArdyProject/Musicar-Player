@@ -80,7 +80,8 @@ class LocalAudioRepository(private val context: Context) {
                             durationMs = durationMs,
                             contentUri = contentUri,
                             albumArtUri = albumArtUri,
-                            folderName = folderName
+                            folderName = folderName,
+                            filePath = filePath
                         )
                     )
                 }
