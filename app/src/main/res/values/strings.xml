@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Musicar Player</string>
-    <string name="play">Putar</string>
-    <string name="next">Lanjut</string>
-    <string name="previous">Sebelumnya</string>
-    <string name="song">Lagu</string>
-    <string name="song_count">%1$d lagu ditemukan</string>
-</resources>
