@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Musicar Player</string>
+    <string name="search_hint">Search songs, artists, albums...</string>
+    <string name="all_songs">All Songs</string>
+    <string name="favorites">Favorites</string>
+    <string name="folders">Folders</string>
+    <string name="now_playing">Now Playing</string>
+    <string name="no_tracks_found">No audio tracks found on device.</string>
+    <string name="permission_required_message">Audio permission is required to scan and play your local music.</string>
+</resources>
