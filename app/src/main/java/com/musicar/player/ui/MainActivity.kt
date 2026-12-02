@@ -4,13 +4,17 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -29,6 +33,7 @@ import com.musicar.player.data.LocalAudioRepository
 import com.musicar.player.data.PreferencesManager
 import com.musicar.player.databinding.ActivityMainBinding
 import com.musicar.player.service.MusicPlaybackService
+import com.musicar.player.util.AudioCoverModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -42,6 +47,7 @@ class MainActivity : AppCompatActivity() {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
+    private var welcomeDialog: AlertDialog? = null
 
     private var allTracks: List<AudioTrack> = emptyList()
     private var displayedTracks: List<AudioTrack> = emptyList()
@@ -77,7 +83,72 @@ class MainActivity : AppCompatActivity() {
         setupRecyclerView()
         setupSearchAndFilters()
         setupMiniPlayerControls()
-        checkPermissionsAndLoad()
+        checkAndShowWelcomePopup()
+    }
+
+    private fun checkAndShowWelcomePopup() {
+        if (!PreferencesManager.isWelcomePopupSkipped()) {
+            showWelcomePopup()
+        } else {
+            checkPermissionsAndLoad()
+        }
+    }
+
+    private fun showWelcomePopup() {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_welcome, null)
+
+        val ivAppIcon = dialogView.findViewById<ImageView>(R.id.ivAppIcon)
+        val tvAppName = dialogView.findViewById<TextView>(R.id.tvAppName)
+        val tvAppVersion = dialogView.findViewById<TextView>(R.id.tvAppVersion)
+        val tvGithub = dialogView.findViewById<TextView>(R.id.tvGithub)
+
+        ivAppIcon.setImageDrawable(applicationInfo.loadIcon(packageManager))
+        tvAppName.text = applicationInfo.loadLabel(packageManager)
+
+        val versionName = try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.1.0"
+        } catch (e: Exception) {
+            "1.1.0"
+        }
+        tvAppVersion.text = "Versi $versionName"
+
+        tvGithub.setOnClickListener {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ArdyProject"))
+                startActivity(intent)
+            } catch (_: Exception) {
+                Toast.makeText(this, "https://github.com/ArdyProject", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        welcomeDialog?.dismiss()
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogView)
+            .setBackground(ContextCompat.getDrawable(this, R.drawable.bg_welcome_dialog))
+            .setCancelable(false)
+            .setNeutralButton("Skip") { d, _ ->
+                // Simpan permanen agar popup tidak muncul lagi selamanya
+                PreferencesManager.setWelcomePopupSkippedForever(true)
+                d.dismiss()
+                checkPermissionsAndLoad()
+            }
+            .setPositiveButton("OK, Saya Setuju") { d, _ ->
+                // Tidak disimpan permanen; popup akan muncul kembali saat aplikasi dibuka berikutnya
+                d.dismiss()
+                checkPermissionsAndLoad()
+            }
+            .create()
+
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.show()
+
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            ?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            ?.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
+
+        welcomeDialog = dialog
     }
 
     override fun onStart() {
@@ -97,6 +168,12 @@ class MainActivity : AppCompatActivity() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         mediaController = null
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        welcomeDialog?.dismiss()
+        welcomeDialog = null
+        super.onDestroy()
     }
 
     private fun setupRecyclerView() {
@@ -221,7 +298,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Request RECORD_AUDIO so the live FFT audio spectrum analyzer reacts to beats immediately
+        // Request RECORD_AUDIO for real-time audio beat spectrum visualization
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -238,7 +315,8 @@ class MainActivity : AppCompatActivity() {
     private fun loadSongs() {
         lifecycleScope.launch {
             allTracks = repository.loadAudioTracks()
-            binding.tvSongCount.text = "${allTracks.size} Tracks"
+            val lrcCount = allTracks.count { it.hasLyrics }
+            binding.tvSongCount.text = "${allTracks.size} Tracks • $lrcCount LRC"
             applyFilters()
             mediaController?.let { syncUiWithController(it) }
         }
@@ -275,9 +353,10 @@ class MainActivity : AppCompatActivity() {
 
         val mediaItems = displayedTracks.map { track ->
             val extras = Bundle().apply {
-                putString("FILE_PATH", track.filePath)
-                putString("CONTENT_URI", track.contentUri.toString())
-                putString("ALBUM_ART_URI", track.albumArtUri.toString())
+                putString(MusicPlaybackService.EXTRA_AUDIO_URI, track.contentUri.toString())
+                putString(MusicPlaybackService.EXTRA_FILE_PATH, track.filePath)
+                putString(MusicPlaybackService.EXTRA_LRC_PATH, track.lrcPath)
+                putString(MusicPlaybackService.EXTRA_LRC_URI, track.lrcUri?.toString())
             }
             val metadata = MediaMetadata.Builder()
                 .setTitle(track.title)
@@ -328,7 +407,10 @@ class MainActivity : AppCompatActivity() {
             if (controller.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
         )
 
-        binding.ivMiniArt.load(metadata.artworkUri) {
+        val audioUriStr = metadata.extras?.getString(MusicPlaybackService.EXTRA_AUDIO_URI)
+        val audioUri = if (!audioUriStr.isNullOrBlank()) Uri.parse(audioUriStr) else Uri.EMPTY
+
+        binding.ivMiniArt.load(AudioCoverModel(audioUri, metadata.artworkUri)) {
             crossfade(true)
             placeholder(R.drawable.ic_music_note)
             error(R.drawable.ic_music_note)

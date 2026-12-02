@@ -12,6 +12,9 @@ import java.io.File
 class LocalAudioRepository(private val context: Context) {
 
     suspend fun loadAudioTracks(): List<AudioTrack> = withContext(Dispatchers.IO) {
+        // Index all .lrc files on storage first for automatic matching
+        LyricsRepository.indexLrcFiles(context)
+
         val tracks = mutableListOf<AudioTrack>()
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -71,6 +74,8 @@ class LocalAudioRepository(private val context: Context) {
                     )
                     val albumArtUri = ContentUris.withAppendedId(artworkBaseUri, albumId)
 
+                    val matchedLrc = LyricsRepository.matchLrcForAudio(filePath, title, artist)
+
                     tracks.add(
                         AudioTrack(
                             id = id,
@@ -81,7 +86,9 @@ class LocalAudioRepository(private val context: Context) {
                             contentUri = contentUri,
                             albumArtUri = albumArtUri,
                             folderName = folderName,
-                            filePath = filePath
+                            filePath = filePath,
+                            lrcPath = matchedLrc?.filePath,
+                            lrcUri = matchedLrc?.uri
                         )
                     )
                 }

@@ -6,28 +6,30 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.musicar.player.R
+import com.musicar.player.data.LyricLine
 import com.musicar.player.databinding.ItemLyricLineBinding
-import com.musicar.player.lyrics.LrcLine
 
 class LyricsAdapter(
-    private val onLineClick: (LrcLine) -> Unit
+    private val onLineClick: (LyricLine) -> Unit
 ) : RecyclerView.Adapter<LyricsAdapter.LyricViewHolder>() {
 
-    private var lines: List<LrcLine> = emptyList()
+    private var lines: List<LyricLine> = emptyList()
     var activeIndex: Int = -1
-        set(value) {
-            if (field != value) {
-                val old = field
-                field = value
-                if (old in lines.indices) notifyItemChanged(old)
-                if (value in lines.indices) notifyItemChanged(value)
-            }
-        }
+        private set
 
-    fun submitLyrics(newLines: List<LrcLine>) {
+    fun submitLyrics(newLines: List<LyricLine>) {
         lines = newLines
         activeIndex = -1
         notifyDataSetChanged()
+    }
+
+    fun updateActiveIndex(newIndex: Int): Boolean {
+        if (newIndex == activeIndex || newIndex !in lines.indices) return false
+        val oldIndex = activeIndex
+        activeIndex = newIndex
+        if (oldIndex in lines.indices) notifyItemChanged(oldIndex)
+        notifyItemChanged(newIndex)
+        return true
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LyricViewHolder {
@@ -49,24 +51,20 @@ class LyricsAdapter(
         private val binding: ItemLyricLineBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(line: LrcLine, isActive: Boolean) {
+        fun bind(line: LyricLine, isActive: Boolean) {
             val ctx = binding.root.context
-            binding.tvLyricLine.text = line.text
+            binding.tvLyricText.text = line.text
 
             if (isActive) {
-                binding.tvLyricLine.setTextColor(
-                    ContextCompat.getColor(ctx, R.color.accent_emerald_light)
-                )
-                binding.tvLyricLine.textSize = 18.5f
-                binding.tvLyricLine.setTypeface(null, Typeface.BOLD)
-                binding.tvLyricLine.alpha = 1.0f
+                binding.tvLyricText.setTextColor(ContextCompat.getColor(ctx, R.color.accent_emerald_light))
+                binding.tvLyricText.textSize = 18f
+                binding.tvLyricText.setTypeface(null, Typeface.BOLD)
+                binding.tvLyricText.alpha = 1.0f
             } else {
-                binding.tvLyricLine.setTextColor(
-                    ContextCompat.getColor(ctx, R.color.text_primary)
-                )
-                binding.tvLyricLine.textSize = 14.5f
-                binding.tvLyricLine.setTypeface(null, Typeface.NORMAL)
-                binding.tvLyricLine.alpha = 0.62f
+                binding.tvLyricText.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+                binding.tvLyricText.textSize = 15f
+                binding.tvLyricText.setTypeface(null, Typeface.NORMAL)
+                binding.tvLyricText.alpha = 0.72f
             }
 
             binding.root.setOnClickListener {

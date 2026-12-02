@@ -13,17 +13,18 @@
     <View
         android:id="@+id/viewPlayingIndicator"
         android:layout_width="4dp"
-        android:layout_height="34dp"
+        android:layout_height="36dp"
         android:layout_marginEnd="8dp"
         android:background="@color/accent_emerald"
         android:visibility="gone" />
 
+    <!-- Full-bleed MP3 Thumbnail (0dp padding, centerCrop) -->
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/ivAlbumArt"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
         android:background="@drawable/bg_album_placeholder"
-        android:padding="8dp"
+        android:padding="0dp"
         android:scaleType="centerCrop"
         android:src="@drawable/ic_music_note"
         app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
@@ -58,6 +59,20 @@
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvLrcBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_lrc_badge"
+        android:paddingHorizontal="5dp"
+        android:paddingVertical="2dp"
+        android:text="LRC"
+        android:textColor="@color/accent_emerald_light"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/tvDuration"

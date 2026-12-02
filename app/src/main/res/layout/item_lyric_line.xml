@@ -2,22 +2,17 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
     android:paddingHorizontal="16dp"
-    android:paddingVertical="9dp">
+    android:paddingVertical="8dp">
 
     <TextView
-        android:id="@+id/tvLyricLine"
+        android:id="@+id/tvLyricText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:lineSpacingExtra="3dp"
-        android:shadowColor="#CC000000"
-        android:shadowDx="0"
-        android:shadowDy="2"
-        android:shadowRadius="4"
-        android:text="Lyric line"
-        android:textColor="#B3F0F6FC"
+        android:text="Lyric line text"
+        android:textColor="@color/text_secondary"
         android:textSize="15sp" />
 
 </FrameLayout>

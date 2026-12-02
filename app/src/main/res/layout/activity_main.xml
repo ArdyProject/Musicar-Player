@@ -182,9 +182,10 @@
 
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/ivMiniArt"
-                android:layout_width="42dp"
-                android:layout_height="42dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="@drawable/bg_album_placeholder"
+                android:padding="0dp"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_music_note"
                 app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />

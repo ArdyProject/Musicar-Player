@@ -1,8 +1,6 @@
 package com.musicar.player.ui.view
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -11,11 +9,9 @@ import android.graphics.Shader
 import android.media.audiofx.Visualizer
 import android.util.AttributeSet
 import android.view.View
-import androidx.core.content.ContextCompat
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.pow
-import kotlin.math.sin
 
 class AudioVisualizerView @JvmOverloads constructor(
     context: Context,
@@ -25,21 +21,19 @@ class AudioVisualizerView @JvmOverloads constructor(
 
     private val barCount = 32
     private val barHeights = FloatArray(barCount) { 0.08f }
-    private val targetHeights = FloatArray(barCount) { 0.08f }
-    private val peakCaps = FloatArray(barCount) { 0.08f }
+    private val peakHeights = FloatArray(barCount) { 0.08f }
+    private val targetBands = FloatArray(barCount) { 0.08f }
 
     private var visualizer: Visualizer? = null
     private var attachedSessionId: Int = -1
     private var isPlaying = false
-    private var hasLiveAudioData = false
+    private var hasRealFftData = false
     private var beatPulse = 0f
-    private var bassEnergyAvg = 0.15f
-    private var idlePhase = 0f
 
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val peakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = 0xFFA7F3D0.toInt()
     }
@@ -47,169 +41,120 @@ class AudioVisualizerView @JvmOverloads constructor(
 
     private val renderLoop = object : Runnable {
         override fun run() {
-            if (!isPlaying) {
-                // Smoothly decay bars back to rest
-                var stillMoving = false
-                for (i in 0 until barCount) {
-                    barHeights[i] += (0.07f - barHeights[i]) * 0.22f
-                    peakCaps[i] = (peakCaps[i] - 0.015f).coerceAtLeast(barHeights[i])
-                    if (barHeights[i] > 0.085f) stillMoving = true
-                }
-                beatPulse *= 0.8f
-                invalidate()
-                if (stillMoving) {
-                    postDelayed(this, 16L)
-                }
-                return
-            }
+            var activeEnergy = false
+            for (i in 0 until barCount) {
+                val target = if (isPlaying) targetBands[i] else 0.06f
+                // Fast attack for beat kicks, smooth decay on release
+                val smoothing = if (target > barHeights[i]) 0.58f else 0.22f
+                barHeights[i] += (target - barHeights[i]) * smoothing
 
-            if (hasLiveAudioData) {
-                // Smooth interpolation towards live FFT targets + beat punch
-                for (i in 0 until barCount) {
-                    val bassWeight = 1f - (i.toFloat() / barCount) * 0.65f
-                    val boostedTarget = (targetHeights[i] + beatPulse * bassWeight * 0.32f)
-                        .coerceIn(0.08f, 1.0f)
-
-                    val factor = if (boostedTarget > barHeights[i]) 0.62f else 0.24f
-                    barHeights[i] += (boostedTarget - barHeights[i]) * factor
-
-                    if (barHeights[i] >= peakCaps[i]) {
-                        peakCaps[i] = barHeights[i]
-                    } else {
-                        peakCaps[i] = (peakCaps[i] - 0.012f).coerceAtLeast(barHeights[i])
-                    }
+                if (barHeights[i] >= peakHeights[i]) {
+                    peakHeights[i] = barHeights[i]
+                } else {
+                    peakHeights[i] = (peakHeights[i] - 0.015f).coerceAtLeast(barHeights[i])
                 }
-                beatPulse *= 0.78f
-            } else {
-                // Gentle low-amplitude breathing fallback when RECORD_AUDIO permission not granted yet
-                idlePhase += 0.14f
-                for (i in 0 until barCount) {
-                    val wave = (sin(idlePhase + i * 0.35f) + 1f) * 0.12f
-                    barHeights[i] += ((0.10f + wave) - barHeights[i]) * 0.2f
-                    peakCaps[i] = barHeights[i]
+
+                if (barHeights[i] > 0.07f || peakHeights[i] > 0.08f) {
+                    activeEnergy = true
                 }
             }
-
             invalidate()
-            postDelayed(this, 16L)
+            if (isPlaying || activeEnergy) {
+                postDelayed(this, 24L) // ~42 FPS fluid spectrum rendering
+            }
         }
     }
 
-    fun attachToAudioSession(sessionId: Int) {
-        if (sessionId < 0) return
-        val hasPerm = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (!hasPerm) {
-            hasLiveAudioData = false
-            return
-        }
-
-        if (visualizer != null && attachedSessionId == sessionId) {
-            try {
-                if (visualizer?.enabled != isPlaying) {
-                    visualizer?.enabled = isPlaying
-                }
-            } catch (_: Exception) {
-            }
-            return
-        }
+    fun attachAudioSession(sessionId: Int) {
+        if (sessionId <= 0) return
+        if (attachedSessionId == sessionId && visualizer != null) return
 
         releaseVisualizer()
+        attachedSessionId = sessionId
+
         try {
-            val vis = Visualizer(sessionId)
-            val captureRange = Visualizer.getCaptureSizeRange()
-            vis.captureSize = captureRange[1].coerceAtMost(1024)
+            val maxRate = Visualizer.getMaxCaptureRate()
+            val captureSize = Visualizer.getCaptureSizeRange()[1].coerceAtMost(1024)
 
-            vis.setDataCaptureListener(
-                object : Visualizer.OnDataCaptureListener {
-                    override fun onWaveFormDataCapture(
-                        visualizer: Visualizer?,
-                        waveform: ByteArray?,
-                        samplingRate: Int
-                    ) {
-                    }
-
-                    override fun onFftDataCapture(
-                        visualizer: Visualizer?,
-                        fft: ByteArray?,
-                        samplingRate: Int
-                    ) {
-                        if (fft != null && fft.size >= 4) {
-                            processFftData(fft)
+            visualizer = Visualizer(sessionId).apply {
+                this.captureSize = captureSize
+                setDataCaptureListener(
+                    object : Visualizer.OnDataCaptureListener {
+                        override fun onWaveFormDataCapture(
+                            v: Visualizer?,
+                            waveform: ByteArray?,
+                            samplingRate: Int
+                        ) {
                         }
-                    }
-                },
-                Visualizer.getMaxCaptureRate() / 2,
-                false,
-                true
-            )
 
-            vis.enabled = isPlaying
-            visualizer = vis
-            attachedSessionId = sessionId
-        } catch (e: Exception) {
-            e.printStackTrace()
-            hasLiveAudioData = false
+                        override fun onFftDataCapture(
+                            v: Visualizer?,
+                            fft: ByteArray?,
+                            samplingRate: Int
+                        ) {
+                            if (fft != null && fft.size >= 4) {
+                                hasRealFftData = true
+                                processFftSpectrum(fft)
+                            }
+                        }
+                    },
+                    maxRate / 2,
+                    false,
+                    true
+                )
+                enabled = true
+            }
+        } catch (_: Exception) {
+            // Fallback gracefully if RECORD_AUDIO permission is denied or unsupported by hardware
+            hasRealFftData = false
+            releaseVisualizer()
         }
     }
 
-    private fun processFftData(fft: ByteArray) {
+    private fun processFftSpectrum(fft: ByteArray) {
         val binCount = fft.size / 2
         if (binCount <= 2) return
 
-        val magnitudes = FloatArray(binCount)
-        for (k in 1 until binCount) {
-            val real = fft[2 * k].toFloat()
-            val imag = fft[2 * k + 1].toFloat()
-            val mag = hypot(real, imag)
-            // Convert amplitude to normalized decibel scale (0.0 .. 1.0)
-            val db = if (mag > 0.5f) (20f * ln(mag) / ln(10f)) else 0f
-            magnitudes[k] = ((db - 8f) / 48f).coerceIn(0f, 1f)
+        // Logarithmic frequency distribution across 32 bars (emphasizing bass kicks & vocals)
+        val minBin = 1
+        val maxBin = (binCount * 0.72f).toInt().coerceAtLeast(barCount + 2)
+
+        var bassEnergySum = 0f
+        for (bar in 0 until barCount) {
+            val startRatio = bar.toFloat() / barCount
+            val endRatio = (bar + 1).toFloat() / barCount
+
+            val startBin = (minBin * (maxBin.toFloat() / minBin).pow(startRatio)).toInt()
+                .coerceIn(1, binCount - 1)
+            val endBin = (minBin * (maxBin.toFloat() / minBin).pow(endRatio)).toInt()
+                .coerceIn(startBin + 1, binCount)
+
+            var maxMag = 0f
+            for (k in startBin until endBin) {
+                val real = fft[2 * k].toFloat()
+                val imag = fft[2 * k + 1].toFloat()
+                val mag = hypot(real, imag)
+                if (mag > maxMag) maxMag = mag
+            }
+
+            // Convert magnitude to perceptual dB scale (0.06 .. 1.0)
+            val db = if (maxMag > 0.5f) (20f * ln(maxMag) / ln(10f)) else 0f
+            // Slight high-frequency tilt compensation so treble bars stay lively
+            val tiltBoost = 1.0f + (bar.toFloat() / barCount) * 0.32f
+            val normalized = ((db / 44f) * tiltBoost).coerceIn(0.06f, 1.0f)
+
+            if (bar < 6) bassEnergySum += normalized
+            targetBands[bar] = normalized
         }
 
-        // Logarithmic frequency mapping across 32 bars (sub-bass to treble)
-        val minBin = 1f
-        val maxBin = (binCount * 0.72f).coerceAtLeast(barCount.toFloat())
-        val ratio = maxBin / minBin
-
-        var currentBassSum = 0f
-        val bassBands = 6
-
-        for (i in 0 until barCount) {
-            val startF = minBin * ratio.pow(i.toFloat() / barCount)
-            val endF = minBin * ratio.pow((i + 1).toFloat() / barCount)
-            val startIdx = startF.toInt().coerceIn(1, binCount - 1)
-            val endIdx = endF.toInt().coerceIn(startIdx, binCount - 1)
-
-            var peak = 0f
-            var sum = 0f
-            var count = 0
-            for (b in startIdx..endIdx) {
-                val v = magnitudes[b]
-                if (v > peak) peak = v
-                sum += v
-                count++
-            }
-            val avg = if (count > 0) sum / count else 0f
-            // Blend peak and average for crisp beat transients
-            val bandEnergy = (peak * 0.65f + avg * 0.35f).coerceIn(0.08f, 1.0f)
-            targetHeights[i] = bandEnergy
-
-            if (i < bassBands) {
-                currentBassSum += bandEnergy
+        // Detect bass beat kick to add subtle rhythmic punch across bars
+        val avgBass = bassEnergySum / 6f
+        if (avgBass > 0.52f) {
+            beatPulse = (avgBass - 0.52f) * 0.35f
+            for (bar in 0 until barCount) {
+                targetBands[bar] = (targetBands[bar] + beatPulse).coerceIn(0.08f, 1.0f)
             }
         }
-
-        // Beat / Kick onset detection from low-frequency bands
-        val instantBass = currentBassSum / bassBands
-        if (instantBass > bassEnergyAvg * 1.24f && instantBass > 0.28f) {
-            beatPulse = ((instantBass - bassEnergyAvg) * 2.2f).coerceIn(0.15f, 1.0f)
-        }
-        bassEnergyAvg = bassEnergyAvg * 0.86f + instantBass * 0.14f
-        hasLiveAudioData = true
     }
 
     fun setPlaying(playing: Boolean) {
@@ -229,11 +174,10 @@ class AudioVisualizerView @JvmOverloads constructor(
             visualizer?.enabled = false
             visualizer?.release()
         } catch (_: Exception) {
-        } finally {
-            visualizer = null
-            attachedSessionId = -1
-            hasLiveAudioData = false
         }
+        visualizer = null
+        attachedSessionId = -1
+        hasRealFftData = false
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -256,21 +200,22 @@ class AudioVisualizerView @JvmOverloads constructor(
         val barWidth = (width - totalSpacing) / barCount
         val gap = totalSpacing / (barCount + 1)
         val radius = barWidth / 2f
-        val capHeight = (barWidth * 0.55f).coerceAtLeast(3f)
+        val bottomY = height.toFloat()
 
         for (i in 0 until barCount) {
             val left = gap + i * (barWidth + gap)
             val barH = (height * barHeights[i]).coerceAtLeast(barWidth)
-            val bottom = height.toFloat()
-            val top = (bottom - barH).coerceAtLeast(capHeight + 3f)
+            val top = bottomY - barH
 
-            rect.set(left, top, left + barWidth, bottom)
+            // Draw spectrum bar rising from bottom baseline
+            rect.set(left, top, left + barWidth, bottomY)
             canvas.drawRoundRect(rect, radius, radius, barPaint)
 
-            // Draw floating peak-hold indicator dot above each bar
-            val capY = (bottom - height * peakCaps[i] - capHeight - 2f).coerceAtLeast(0f)
-            rect.set(left, capY, left + barWidth, capY + capHeight)
-            canvas.drawRoundRect(rect, radius, radius, capPaint)
+            // Draw floating beat peak dot above bar
+            val peakY = (bottomY - (height * peakHeights[i]) - barWidth * 0.8f)
+                .coerceIn(0f, bottomY - barWidth)
+            rect.set(left, peakY, left + barWidth, peakY + barWidth * 0.65f)
+            canvas.drawRoundRect(rect, radius, radius, peakPaint)
         }
     }
 

@@ -7,6 +7,7 @@ object PreferencesManager {
     private const val PREF_NAME = "musicar_player_prefs"
     private const val KEY_FAVORITES = "favorite_track_ids"
     private const val KEY_LAST_TRACK_ID = "last_track_id"
+    private const val KEY_SKIP_WELCOME_POPUP = "skip_welcome_popup"
 
     private lateinit var prefs: SharedPreferences
 
@@ -44,5 +45,13 @@ object PreferencesManager {
 
     fun getLastTrackId(): Long {
         return prefs.getLong(KEY_LAST_TRACK_ID, -1L)
+    }
+
+    fun isWelcomePopupSkipped(): Boolean {
+        return prefs.getBoolean(KEY_SKIP_WELCOME_POPUP, false)
+    }
+
+    fun setWelcomePopupSkippedForever(skip: Boolean) {
+        prefs.edit().putBoolean(KEY_SKIP_WELCOME_POPUP, skip).apply()
     }
 }

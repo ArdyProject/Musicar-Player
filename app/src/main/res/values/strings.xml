@@ -8,7 +8,6 @@
     <string name="now_playing">Now Playing</string>
     <string name="no_tracks_found">No audio tracks found on device.</string>
     <string name="permission_required_message">Audio permission is required to scan and play your local music.</string>
-    <string name="lyrics">Lyrics</string>
-    <string name="no_lyrics_found">File lirik (.lrc) tidak ditemukan otomatis untuk lagu ini.</string>
-    <string name="pick_lrc_file">Pilih File .lrc</string>
+    <string name="no_lyrics_found">No .lrc lyrics file found for this track.\nPlace a matching .lrc file in the same folder or import manually.</string>
+    <string name="import_lrc">Load .LRC File</string>
 </resources>

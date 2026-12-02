@@ -12,8 +12,13 @@ data class AudioTrack(
     val contentUri: Uri,
     val albumArtUri: Uri,
     val folderName: String,
-    val filePath: String = ""
+    val filePath: String = "",
+    val lrcPath: String? = null,
+    val lrcUri: Uri? = null
 ) {
+    val hasLyrics: Boolean
+        get() = !lrcPath.isNullOrBlank() || lrcUri != null
+
     fun formattedDuration(): String {
         val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
         val minutes = totalSeconds / 60

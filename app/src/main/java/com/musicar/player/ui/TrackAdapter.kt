@@ -12,6 +12,7 @@ import com.musicar.player.R
 import com.musicar.player.data.AudioTrack
 import com.musicar.player.data.PreferencesManager
 import com.musicar.player.databinding.ItemTrackBinding
+import com.musicar.player.util.AudioCoverModel
 
 class TrackAdapter(
     private val onTrackClick: (AudioTrack, Int) -> Unit,
@@ -44,6 +45,7 @@ class TrackAdapter(
             binding.tvTitle.text = track.title
             binding.tvSubtitle.text = "${track.artist} • ${track.album}"
             binding.tvDuration.text = track.formattedDuration()
+            binding.tvLrcBadge.visibility = if (track.hasLyrics) View.VISIBLE else View.GONE
 
             binding.tvTitle.setTextColor(
                 ContextCompat.getColor(
@@ -53,7 +55,7 @@ class TrackAdapter(
             )
             binding.viewPlayingIndicator.visibility = if (isCurrent) View.VISIBLE else View.GONE
 
-            binding.ivAlbumArt.load(track.albumArtUri) {
+            binding.ivAlbumArt.load(AudioCoverModel(track.contentUri, track.albumArtUri)) {
                 crossfade(true)
                 placeholder(R.drawable.ic_music_note)
                 error(R.drawable.ic_music_note)
